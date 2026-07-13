@@ -1,13 +1,4 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
-
-# Run and deploy your AI Studio app
-
-This contains everything you need to run your app locally.
-
-View your app in AI Studio: https://ai.studio/apps/1a66f512-3a75-4ccd-986a-31ee1d6becaa
-
+This is commonality test app where it make people engage in long virtual meeting
 ## Run Locally
 
 **Prerequisites:**  Node.js
