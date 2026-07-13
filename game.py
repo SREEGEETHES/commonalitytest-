@@ -1,12 +1,45 @@
 """
 Socket.io event handlers — all real-time game logic.
 """
+import asyncio
 import random
+import time
 import uuid
 import socketio
 
 import db
 from models import Room, Player, Question, DEFAULT_BINARY, DEFAULT_TYPING
+
+_VALID_AVATARS = frozenset(["🦊", "🐱", "🐨", "🐼", "🦄", "🦖", "🦁", "🦉", "👽", "👾"])
+_LOBBY_TIMEOUT = 1800   # 30 min
+_INPUT_TIMEOUT = 3600   # 60 min
+_RATE_LIMIT: dict = {}  # ip -> [list of timestamps]
+_RATE_MAX = 10
+_RATE_WINDOW = 60
+
+
+def _check_rate_limit(ip: str) -> bool:
+    now = time.time()
+    timestamps = _RATE_LIMIT.get(ip, [])
+    timestamps = [t for t in timestamps if now - t < _RATE_WINDOW]
+    if len(timestamps) >= _RATE_MAX:
+        return False
+    timestamps.append(now)
+    _RATE_LIMIT[ip] = timestamps
+    return True
+
+
+def _validate_name(name: str) -> str:
+    return name.strip()[:20] or "Player"
+
+
+def _validate_avatar(avatar: str) -> str:
+    return avatar if avatar in _VALID_AVATARS else "🦊"
+
+
+def _validate_game_mode(mode: str) -> str:
+    return mode if mode in ("Binary", "Typing") else "Binary"
+
 
 # ── Socket.io async server ────────────────────────────────────────────────────
 sio = socketio.AsyncServer(
@@ -35,6 +68,29 @@ async def _broadcast(room_id: str) -> None:
         await sio.emit("state_update", {"room": room_dict, "players": players}, room=room_id)
 
 
+# ── Room cleanup ───────────────────────────────────────────────────────────────
+
+async def _cleanup_stale_rooms():
+    """Periodically delete rooms that have been idle too long."""
+    while True:
+        await asyncio.sleep(300)  # every 5 min
+        try:
+            all_rooms = await db.get_all_rooms()
+            now = time.time()
+            for room in all_rooms:
+                if room["status"] == "Lobby" and now - room.get("created_at", now) > _LOBBY_TIMEOUT:
+                    await db.delete_room(room["id"])
+                    print(f"[Cleanup] Deleted stale lobby {room['id']}")
+                elif room["status"] == "Input" and now - room.get("updated_at", now) > _INPUT_TIMEOUT:
+                    await db.update_room(room["id"], {"status": "Finished"})
+                    room_dict = await db.get_room(room["id"])
+                    if room_dict:
+                        await sio.emit("state_update", {"room": room_dict, "players": []}, room=room["id"])
+                    print(f"[Cleanup] Auto-finished stale room {room['id']}")
+        except Exception as e:
+            print(f"[Cleanup] Error: {e}")
+
+
 # ── connect / disconnect ──────────────────────────────────────────────────────
 
 @sio.event
@@ -47,21 +103,7 @@ async def disconnect(sid):
     info = _sid_map.pop(sid, None)
     if not info:
         return
-    room_id = info["room_id"]
-    player_id = info["player_id"]
-
-    room_dict = await db.get_room(room_id)
-    if not room_dict:
-        return
-
-    if room_dict["host_id"] == player_id:
-        await sio.emit("room_error", "The host left. Room has been closed.", room=room_id)
-        await db.delete_room(room_id)
-        print(f"[Room] {room_id} deleted — host left")
-    else:
-        await db.remove_player(room_id, player_id)
-        await _broadcast(room_id)
-        print(f"[Room] {room_id} — player {player_id} left")
+    print(f"[Socket] disconnected: {sid} — {info['player_id']} from {info['room_id']}")
 
 
 # ── create_room ───────────────────────────────────────────────────────────────
@@ -69,13 +111,16 @@ async def disconnect(sid):
 @sio.event
 async def create_room(sid, data: dict):
     try:
-        # Unique room code
+        if not _check_rate_limit(sid):
+            await sio.emit("room_error", "Too many rooms created. Please wait.", to=sid)
+            return
+
         code = _gen_code()
         while await db.get_room(code):
             code = _gen_code()
 
         host_id = f"host_{uuid.uuid4().hex[:8]}"
-        game_mode = data.get("gameMode", "Binary")
+        game_mode = _validate_game_mode(data.get("gameMode", "Binary"))
 
         raw_qs = data.get("questions", [])
         if raw_qs:
@@ -86,8 +131,8 @@ async def create_room(sid, data: dict):
         room = Room(id=code, host_id=host_id, status="Lobby",
                     game_mode=game_mode, questions=questions)
         host = Player(id=host_id, room_id=code,
-                      name=data.get("playerName", "Host")[:20],
-                      avatar=data.get("playerAvatar", "🦊"),
+                      name=_validate_name(data.get("playerName", "Host")),
+                      avatar=_validate_avatar(data.get("playerAvatar", "🦊")),
                       is_host=True)
 
         await db.create_room(room.to_dict())
@@ -129,8 +174,8 @@ async def join_room(sid, data: dict):
 
         guest_id = f"guest_{uuid.uuid4().hex[:8]}"
         guest = Player(id=guest_id, room_id=room_id,
-                       name=data.get("playerName", "Player")[:20],
-                       avatar=data.get("playerAvatar", "🐱"))
+                       name=_validate_name(data.get("playerName", "Player")),
+                       avatar=_validate_avatar(data.get("playerAvatar", "🐱")))
 
         await db.add_player(guest.to_dict())
         _sid_map[sid] = {"room_id": room_id, "player_id": guest_id}
@@ -152,7 +197,41 @@ async def join_room(sid, data: dict):
         await sio.emit("room_error", "Failed to join room. Please try again.", to=sid)
 
 
-# ── start_game ────────────────────────────────────────────────────────────────
+# ── rejoin_room (handles page refresh / socket reconnect) ────────────────────
+
+@sio.event
+async def rejoin_room(sid, data: dict):
+    """Called when a socket reconnects to an existing room."""
+    try:
+        room_id = data.get("roomId", "").upper().strip()
+        player_id = data.get("playerId", "")
+
+        room_dict = await db.get_room(room_id)
+        if not room_dict:
+            await sio.emit("room_error", f'Room "{room_id}" not found.', to=sid)
+            return
+
+        players = await db.get_players(room_id)
+        player = next((p for p in players if p["id"] == player_id), None)
+
+        if not player:
+            # Player not in DB — redirect home to re-join properly
+            await sio.emit("room_error", "Session expired. Please join again.", to=sid)
+            return
+
+        # Re-register this sid
+        _sid_map[sid] = {"room_id": room_id, "player_id": player_id}
+        await sio.enter_room(sid, room_id)
+
+        # Send current full state to this player
+        await sio.emit("room_joined",
+                       {"room": room_dict, "players": players, "myPlayerId": player_id},
+                       to=sid)
+        print(f"[Room] {player['name']} rejoined {room_id}")
+
+    except Exception as e:
+        print(f"[rejoin_room] error: {e}")
+
 
 @sio.event
 async def start_game(sid):

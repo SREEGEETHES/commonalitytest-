@@ -1,0 +1,20 @@
+# Auto-detect text files and normalize to LF on commit
+* text=auto
+
+# Python files
+*.py text diff=python
+
+# HTML/JS/CSS
+*.html text
+*.js text
+*.css text
+
+# YAML
+*.yml text
+*.yaml text
+
+# Markdown
+*.md text
+
+# Ensure batch files stay CRLF on Windows
+*.bat text eol=crlf

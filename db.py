@@ -3,6 +3,7 @@ MongoDB async database layer using Motor.
 Falls back to in-memory store if MONGODB_URI is not configured.
 """
 import os
+import time
 from typing import Dict, List, Optional
 
 # ── In-memory fallback (used when MONGODB_URI is not set) ────────────────────
@@ -35,11 +36,13 @@ def _get_db():
 # ── Room CRUD ─────────────────────────────────────────────────────────────────
 
 async def create_room(room: dict) -> None:
+    now = time.time()
+    doc = {**room, "created_at": now, "updated_at": now}
     db = _get_db()
     if db is not None:
-        await db.rooms.insert_one({**room, "_id": room["id"]})
+        await db.rooms.insert_one({**doc, "_id": room["id"]})
     else:
-        _mem_rooms[room["id"]] = room
+        _mem_rooms[room["id"]] = doc
         _mem_players.setdefault(room["id"], [])
 
 
@@ -53,13 +56,26 @@ async def get_room(room_id: str) -> Optional[dict]:
     return _mem_rooms.get(room_id)
 
 
-async def update_room(room_id: str, updates: dict) -> None:
+async def get_all_rooms() -> List[dict]:
     db = _get_db()
     if db is not None:
-        await db.rooms.update_one({"_id": room_id}, {"$set": updates})
+        docs = []
+        async for doc in db.rooms.find({}):
+            doc.pop("_id", None)
+            docs.append(doc)
+        return docs
+    return list(_mem_rooms.values())
+
+
+async def update_room(room_id: str, updates: dict) -> None:
+    now = time.time()
+    updates_with_ts = {**updates, "updated_at": now}
+    db = _get_db()
+    if db is not None:
+        await db.rooms.update_one({"_id": room_id}, {"$set": updates_with_ts})
     else:
         if room_id in _mem_rooms:
-            _mem_rooms[room_id].update(updates)
+            _mem_rooms[room_id].update(updates_with_ts)
 
 
 async def delete_room(room_id: str) -> None:

@@ -22,9 +22,9 @@ function initRoom(roomId) {
 
   socket.on('connect', () => {
     console.log('[Socket] connected:', socket.id);
-    // If we have a playerId from sessionStorage we were the one who just
-    // created/joined — the server already knows us. Otherwise we might be
-    // a returning visitor; nothing to do until they create/join via home page.
+    if (myPlayerId) {
+      socket.emit('rejoin_room', { roomId: myRoomId, playerId: myPlayerId });
+    }
   });
 
   socket.on('room_joined', data => {
@@ -115,7 +115,7 @@ function renderLobby(room, players) {
   if (isHost) {
     startBtn.classList.remove('hidden');
     startBtn.disabled = players.length < 2;
-    startBtn.textContent = `▶ Start Game — ${players.length} Players`;
+    startBtn.innerHTML = `▶ Start Game &mdash; ${players.length} Players`;
     guestWait.classList.add('hidden');
   } else {
     startBtn.classList.add('hidden');
@@ -263,30 +263,6 @@ function renderResults(room, players) {
 }
 
 function renderBinaryResults(q, players) {
-  return ['A','B'].map(opt => {
-    const answered = players.filter(p => p.answers && p.answers[String(q.id)] === opt);
-    const pct = players.length > 0 ? Math.round((answered.length / players.length) * 100) : 0;
-    const label = opt === 'A' ? q.option_a : q.option_b;
-    const colA = opt === 'A';
-    return `
-      <div class="space-y-2">
-        <div class="p-3 rounded-xl border-2 ${colA ? 'bg-blue-50 border-blue-200' : 'bg-purple-50 border-purple-200'}">
-          <span class="text-[10px] font-black ${colA ? 'text-blue-500' : 'text-purple-500'}">${opt}</span>
-          <p class="text-sm font-bold text-slate-800 mt-0.5">${esc(label)}</p>
-          <p class="text-2xl font-black text-slate-700 mt-1">${pct}%</p>
-          <div class="w-full bg-white/60 rounded-full h-1.5 mt-2">
-            <div class="h-1.5 rounded-full ${colA ? 'bg-blue-400' : 'bg-purple-400'}" style="width:${pct}%"></div>
-          </div>
-        </div>
-        <div class="space-y-1 pl-1">
-          ${answered.map(p => `
-            <div class="flex items-center gap-1.5 text-xs text-slate-600">
-              <span>${p.avatar}</span><span class="font-medium">${esc(p.name)}</span>
-            </div>`).join('')}
-        </div>
-      </div>`;
-  }).join('<div></div>').replace('<div></div>','');
-  // wrap in grid
   return `<div class="grid grid-cols-2 gap-4">${['A','B'].map(opt => {
     const answered = players.filter(p => p.answers && p.answers[String(q.id)] === opt);
     const pct = players.length > 0 ? Math.round((answered.length / players.length) * 100) : 0;

@@ -8,7 +8,9 @@ Run locally:
 Production (Render):
     uvicorn app:socket_app --host 0.0.0.0 --port $PORT
 """
+import asyncio
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -21,10 +23,19 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # Import the socket server AFTER dotenv so env vars are available
-from game import sio
+from game import sio, _cleanup_stale_rooms
+
+# ── Startup / shutdown ────────────────────────────────────────────────────────
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    task = asyncio.create_task(_cleanup_stale_rooms())
+    yield
+    task.cancel()
+
 
 # ── FastAPI app ───────────────────────────────────────────────────────────────
-app = FastAPI(title="Commonality Test")
+app = FastAPI(title="Commonality Test", lifespan=lifespan)
 
 BASE_DIR = Path(__file__).parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))

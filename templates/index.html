@@ -204,6 +204,9 @@ const socket = io({ autoConnect: false, transports: ['websocket', 'polling'] });
 
 socket.on('room_joined', data => {
   sessionStorage.setItem('ct_player_id', data.myPlayerId);
+  sessionStorage.setItem('ct_player_name', document.getElementById('player-name').value.trim());
+  sessionStorage.setItem('ct_player_avatar', selectedAvatar);
+  socket.disconnect();
   window.location.href = `/room/${data.room.id}`;
 });
 socket.on('room_error', msg => {
