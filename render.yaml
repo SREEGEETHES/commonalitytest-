@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: commonality-test-server
+    runtime: node
+    region: oregon          # Free tier region
+    plan: free
+    buildCommand: npm install && npm run build:server
+    startCommand: npm run start
+    healthCheckPath: /api/health
+
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3001
+
+      # Set these manually in the Render dashboard after deploy:
+      # - key: FIREBASE_PROJECT_ID
+      #   value: your-project-id
+      # - key: FIREBASE_CLIENT_EMAIL
+      #   value: your-client-email
+      # - key: FIREBASE_PRIVATE_KEY
+      #   value: "-----BEGIN PRIVATE KEY-----\n...key...\n-----END PRIVATE KEY-----\n"
+      # - key: CLIENT_ORIGIN
+      #   value: https://your-app.vercel.app

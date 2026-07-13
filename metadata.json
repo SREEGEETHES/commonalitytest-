@@ -1,0 +1,6 @@
+{
+  "name": "Commonality Test: The Game",
+  "description": "An interactive multiplayer game and architectural blueprint for the Commonality Test game, featuring simulated real-time synchronization, custom questionnaire wizards, and low-code Firebase schema specifications.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
