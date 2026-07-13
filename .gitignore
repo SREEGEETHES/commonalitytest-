@@ -1,8 +1,12 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.env
+
+# Node (leftover, safe to ignore)
 node_modules/
-build/
+
+# Build artifacts
 dist/
-coverage/
-.DS_Store
-*.log
-.env*
-!.env.example
+dist-server/

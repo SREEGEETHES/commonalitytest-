@@ -1,0 +1,241 @@
+{% extends "base.html" %}
+{% block title %}Commonality Test — Create or Join{% endblock %}
+
+{% block content %}
+<div class="max-w-lg mx-auto space-y-5 fade-in">
+
+  <!-- Tab toggle -->
+  <div class="flex bg-white p-1 rounded-xl border border-slate-200 gap-1 shadow-sm">
+    <button onclick="switchTab('create')" id="tab-create"
+      class="flex-1 py-2 text-xs font-bold rounded-lg transition flex items-center justify-center gap-1.5 bg-orange-500 text-white shadow-sm">
+      ＋ Create Room
+    </button>
+    <button onclick="switchTab('join')" id="tab-join"
+      class="flex-1 py-2 text-xs font-bold rounded-lg transition flex items-center justify-center gap-1.5 text-slate-600 hover:text-slate-900">
+      👥 Join Room
+    </button>
+  </div>
+
+  <!-- Error -->
+  <div id="error-banner" class="hidden bg-red-50 border border-red-200 text-red-700 text-xs font-medium px-4 py-2.5 rounded-xl"></div>
+
+  <!-- Profile -->
+  <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+    <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">Your Profile</span>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1">Your Name</label>
+        <input id="player-name" type="text" maxlength="14" placeholder="e.g. Sarah"
+          class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold transition" />
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1">Avatar</label>
+        <div class="grid grid-cols-5 gap-1.5">
+          {% for emoji in ['🦊','🐱','🐨','🐼','🦄','🦖','🦁','🦉','👽','👾'] %}
+          <button onclick="selectAvatar('{{ emoji }}')" data-avatar="{{ emoji }}"
+            class="avatar-btn text-base p-1.5 rounded-lg border bg-slate-50 border-slate-100 hover:bg-slate-100 transition">
+            {{ emoji }}
+          </button>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CREATE panel -->
+  <div id="panel-create" class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-5">
+    <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">Room Settings</span>
+
+    <div>
+      <label class="block text-xs font-bold text-slate-700 mb-2">Game Mode</label>
+      <div class="grid grid-cols-2 gap-3">
+        <button onclick="selectMode('Binary')" id="mode-Binary"
+          class="p-3 rounded-xl border text-left transition bg-orange-50 border-orange-500">
+          <div class="font-bold text-xs text-slate-900">Binary Quiz (A/B)</div>
+          <div class="text-[10px] text-slate-500 mt-1">Quick-fire A/B choices. Shows split %.</div>
+        </button>
+        <button onclick="selectMode('Typing')" id="mode-Typing"
+          class="p-3 rounded-xl border text-left transition bg-slate-50 border-slate-200 hover:bg-slate-100">
+          <div class="font-bold text-xs text-slate-900">Free-Text Typing</div>
+          <div class="text-[10px] text-slate-500 mt-1">Everyone writes custom answers.</div>
+        </button>
+      </div>
+    </div>
+
+    <div class="pt-3 border-t border-slate-100 space-y-3">
+      <div class="flex items-center justify-between">
+        <label class="text-xs font-bold text-slate-800 uppercase tracking-wider">
+          Questions (<span id="q-count">5</span>)
+        </label>
+        <button onclick="addQuestion()" class="text-xs text-orange-500 font-bold hover:text-orange-600">＋ Add</button>
+      </div>
+      <div id="questions-list" class="space-y-2 max-h-48 overflow-y-auto pr-1"></div>
+    </div>
+
+    <button id="create-btn" onclick="handleCreate()"
+      class="w-full py-2.5 bg-orange-500 hover:bg-orange-600 text-white rounded-xl text-sm font-bold transition shadow-md flex items-center justify-center gap-2">
+      ▶ Create Room
+    </button>
+  </div>
+
+  <!-- JOIN panel -->
+  <div id="panel-join" class="hidden bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+    <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">Enter Room Code</span>
+    <input id="join-code" type="text" maxlength="4" placeholder="e.g. X7KQ"
+      oninput="this.value=this.value.toUpperCase()"
+      class="w-full text-center text-3xl font-black tracking-[0.5em] bg-slate-50 border-2 border-slate-200 rounded-xl px-4 py-4 transition uppercase" />
+    <button id="join-btn" onclick="handleJoin()"
+      class="w-full py-2.5 bg-orange-500 hover:bg-orange-600 text-white rounded-xl text-sm font-bold transition shadow-md flex items-center justify-center gap-2">
+      👥 Join Room
+    </button>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const DEFAULT_BINARY = [
+  {id:1,text:"How do you view pineapple on pizza?",option_a:"Delicious topping!",option_b:"Absolute food crime",category:"Food & Drink"},
+  {id:2,text:"Tabs or Spaces for code indentation?",option_a:"Tabs (Elegant & adjustable)",option_b:"Spaces (Precise & uniform)",category:"Tech Trivia"},
+  {id:3,text:"What is your default sleep schedule?",option_a:"Early Bird (Productive mornings)",option_b:"Night Owl (Creativity after dark)",category:"Lifestyle"},
+  {id:4,text:"If you could only have one pet for life:",option_a:"A loyal dog",option_b:"An independent cat",category:"Animals"},
+  {id:5,text:"Your dream holiday destination is:",option_a:"Sunny beach resort",option_b:"Cozy mountain cabin",category:"Travel"},
+];
+const DEFAULT_TYPING = [
+  {id:1,text:"Worst pet peeve in remote video calls?",option_a:"Talking while muted",option_b:"Echo from bad audio",category:"Work Culture"},
+  {id:2,text:"Gifted $1,000,000 today — first thing you'd buy?",option_a:"A dream home in the forest",option_b:"Fly first class to Tokyo",category:"Life & Dreams"},
+  {id:3,text:"Most controversial, non-technical opinion?",option_a:"Cereal goes before the milk",option_b:"Cinema alone is elite",category:"Controversial"},
+  {id:4,text:"Funniest Slack/Teams status you've seen?",option_a:"Away - fixing what I broke",option_b:"AFK - negotiating with my pet",category:"Work Culture"},
+  {id:5,text:"One food for the rest of your life?",option_a:"Warm pepperoni pizza",option_b:"Gourmet boba tea & cookies",category:"Food & Drink"},
+];
+
+let selectedAvatar = '🦊';
+let selectedMode = 'Binary';
+let questions = JSON.parse(JSON.stringify(DEFAULT_BINARY));
+
+document.addEventListener('DOMContentLoaded', () => {
+  selectAvatar('🦊');
+  renderQuestions();
+});
+
+function switchTab(tab) {
+  document.getElementById('panel-create').classList.toggle('hidden', tab !== 'create');
+  document.getElementById('panel-join').classList.toggle('hidden', tab !== 'join');
+  const on = 'flex-1 py-2 text-xs font-bold rounded-lg transition flex items-center justify-center gap-1.5 bg-orange-500 text-white shadow-sm';
+  const off = 'flex-1 py-2 text-xs font-bold rounded-lg transition flex items-center justify-center gap-1.5 text-slate-600 hover:text-slate-900';
+  document.getElementById('tab-create').className = tab === 'create' ? on : off;
+  document.getElementById('tab-join').className = tab === 'join' ? on : off;
+}
+
+function selectAvatar(e) {
+  selectedAvatar = e;
+  document.querySelectorAll('.avatar-btn').forEach(b => {
+    b.className = 'avatar-btn text-base p-1.5 rounded-lg border transition ' +
+      (b.dataset.avatar === e ? 'bg-orange-50 border-orange-500 scale-110' : 'bg-slate-50 border-slate-100 hover:bg-slate-100');
+  });
+}
+
+function selectMode(mode) {
+  selectedMode = mode;
+  const on = 'p-3 rounded-xl border text-left transition bg-orange-50 border-orange-500';
+  const off = 'p-3 rounded-xl border text-left transition bg-slate-50 border-slate-200 hover:bg-slate-100';
+  document.getElementById('mode-Binary').className = mode === 'Binary' ? on : off;
+  document.getElementById('mode-Typing').className = mode === 'Typing' ? on : off;
+  questions = JSON.parse(JSON.stringify(mode === 'Binary' ? DEFAULT_BINARY : DEFAULT_TYPING));
+  renderQuestions();
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function renderQuestions() {
+  document.getElementById('q-count').textContent = questions.length;
+  document.getElementById('questions-list').innerHTML = questions.map((q, i) => `
+    <div class="p-2.5 bg-slate-50 rounded-lg border border-slate-200 space-y-1.5">
+      <div class="flex items-center gap-2">
+        <span class="text-[9px] bg-slate-200 text-slate-600 font-mono font-bold px-1.5 py-0.5 rounded">Q${i+1}</span>
+        <input type="text" value="${esc(q.text)}" oninput="questions[${i}].text=this.value"
+          class="flex-1 bg-transparent text-xs text-slate-800 font-medium border-b border-slate-200 pb-0.5 focus:border-orange-500 outline-none transition" />
+        <button onclick="removeQ(${i})" ${questions.length<=1?'disabled':''} class="text-slate-300 hover:text-red-500 disabled:opacity-0 font-bold text-sm leading-none">✕</button>
+      </div>
+      ${selectedMode === 'Binary' ? `
+      <div class="grid grid-cols-2 gap-2 pl-6">
+        <input value="${esc(q.option_a)}" placeholder="Option A" oninput="questions[${i}].option_a=this.value"
+          class="bg-white text-[10px] px-2 py-1 rounded border border-slate-200 outline-none focus:border-orange-500 transition" />
+        <input value="${esc(q.option_b)}" placeholder="Option B" oninput="questions[${i}].option_b=this.value"
+          class="bg-white text-[10px] px-2 py-1 rounded border border-slate-200 outline-none focus:border-orange-500 transition" />
+      </div>` : ''}
+    </div>`).join('');
+}
+
+function addQuestion() {
+  const id = questions.length + 1;
+  questions.push({id, text:`New Question #${id}`, option_a:'Option A', option_b:'Option B', category:'Custom'});
+  renderQuestions();
+}
+
+function removeQ(i) {
+  if (questions.length <= 1) return;
+  questions.splice(i, 1);
+  questions.forEach((q, idx) => q.id = idx + 1);
+  renderQuestions();
+}
+
+function showError(msg) {
+  const el = document.getElementById('error-banner');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  setTimeout(() => el.classList.add('hidden'), 5000);
+}
+
+function setBtnLoading(id, loading) {
+  const b = document.getElementById(id);
+  b.disabled = loading;
+  if (loading) {
+    b.innerHTML = '<svg class="w-4 h-4 spin inline mr-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>Connecting…';
+  } else {
+    b.innerHTML = id === 'create-btn' ? '▶ Create Room' : '👥 Join Room';
+  }
+}
+
+const socket = io({ autoConnect: false, transports: ['websocket', 'polling'] });
+
+socket.on('room_joined', data => {
+  sessionStorage.setItem('ct_player_id', data.myPlayerId);
+  window.location.href = `/room/${data.room.id}`;
+});
+socket.on('room_error', msg => {
+  showError(msg);
+  setBtnLoading('create-btn', false);
+  setBtnLoading('join-btn', false);
+});
+socket.on('connect_error', () => {
+  showError('Cannot connect to server. Please try again.');
+  setBtnLoading('create-btn', false);
+  setBtnLoading('join-btn', false);
+});
+
+function handleCreate() {
+  const name = document.getElementById('player-name').value.trim();
+  if (!name) { showError('Please enter your name.'); return; }
+  setBtnLoading('create-btn', true);
+  if (!socket.connected) socket.connect();
+  socket.emit('create_room', {
+    playerName: name, playerAvatar: selectedAvatar,
+    gameMode: selectedMode, questions
+  });
+}
+
+function handleJoin() {
+  const name = document.getElementById('player-name').value.trim();
+  const code = document.getElementById('join-code').value.trim().toUpperCase();
+  if (!name) { showError('Please enter your name.'); return; }
+  if (code.length !== 4) { showError('Room code must be 4 characters.'); return; }
+  setBtnLoading('join-btn', true);
+  if (!socket.connected) socket.connect();
+  socket.emit('join_room', { playerName: name, playerAvatar: selectedAvatar, roomId: code });
+}
+</script>
+{% endblock %}
