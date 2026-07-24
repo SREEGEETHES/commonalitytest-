@@ -291,17 +291,10 @@ async def reveal_opinions(sid):
         return
 
     players = await db.get_players(room_id)
-    questions = room_dict.get("questions", [])
+    # Mark all players as ready without filling in random answers
     for p in players:
-        answers = dict(p.get("answers", {}))
-        changed = False
-        for q in questions:
-            qid = str(q["id"])
-            if qid not in answers:
-                answers[qid] = random.choice(["A", "B"]) if room_dict["game_mode"] == "Binary" else q.get("option_a", "—")
-                changed = True
-        if changed:
-            await db.update_player(room_id, p["id"], {"answers": answers, "is_ready": True})
+        if not p.get("is_ready"):
+            await db.update_player(room_id, p["id"], {"is_ready": True})
 
     await db.update_room(room_id, {"status": "Finished", "current_question_id": 1})
     await _broadcast(room_id)
